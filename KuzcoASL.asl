@@ -5,7 +5,7 @@ state("groove") {}
 
 startup
 {
-	settings.Add("info", true, "The Emperor's New Groove autospliiter v1.5.0 by UltraStars3000 & hdc0");
+	settings.Add("info", true, "The Emperor's New Groove autospliiter v2.0.0 by UltraStars3000 & hdc0");
 	settings.SetToolTip("info", "If you like to report bugs or to contribute on this autosplitter, feel free to contact me on Discord: UltraStars3000#8412");
 	
 	settings.Add("isHundo", false, "100%");
@@ -21,18 +21,18 @@ init
 
 	var patterns = new dynamic[,]
 	{
-		{ typeof(int ), "World_ID"  , 5, "8D 48 01 89 0D ?? ?? ?? ?? 74 2A" },
-		{ typeof(int ), "Chapter_ID", 4, "8D 78 01 A1 ?? ?? ?? ?? 8D 0C 52" },
-		{ typeof(int ), "State"     , 3, "85 C0 A3 ?? ?? ?? ?? 7E 26" },
-		{ typeof(byte), "Ingame"    , 3, "74 4B A0 ?? ?? ?? ?? 84 C0" },
-		{ typeof(byte), "ChSw"      , 3, "C3 C6 05 ?? ?? ?? ?? 00 52" },
-		{ typeof(int ), "ILCheck"   , 4, "33 C0 89 15 ?? ?? ?? ?? 5E" },
-		{ typeof(bool), "VialFade"  , 4, "75 18 39 1D ?? ?? ?? ?? 75 10"},
-		{ typeof(int ), "ViewZone"  , 4, "D3 E6 85 35 ?? ?? ?? ?? 74 0E" },
+		{ typeof(int ), "World_ID"   , 5, "8D 48 01 89 0D ?? ?? ?? ?? 74 2A" },
+		{ typeof(int ), "Chapter_ID" , 4, "8D 78 01 A1 ?? ?? ?? ?? 8D 0C 52" },
+		{ typeof(int ), "State"      , 3, "85 C0 A3 ?? ?? ?? ?? 7E 26" },
+		{ typeof(bool), "LevelIntro" , 3, "74 4B A0 ?? ?? ?? ?? 84 C0" },
+		{ typeof(byte), "WorldSwitch", 3, "C3 C6 05 ?? ?? ?? ?? 00 52" },
+		{ typeof(int ), "ILCheck"    , 4, "33 C0 89 15 ?? ?? ?? ?? 5E" },
+		{ typeof(bool), "VialFade"   , 4, "75 18 39 1D ?? ?? ?? ?? 75 10"},
+		{ typeof(int ), "ViewZone"   , 4, "D3 E6 85 35 ?? ?? ?? ?? 74 0E" },
 
-		{ typeof(int ), "Secrets"   , 3, "74 1B A1 ?? ?? ?? ?? 8B" },
-		{ typeof(int ), "Coins"     , 2, "8B 0D ?? ?? ?? ?? C1 E8 0C 3B C8" },
-		{ typeof(int ), "Wampys"    , 6, "6A 20 C1 E8 0C A3 ?? ?? ?? ??" }
+		{ typeof(int ), "Secrets"    , 3, "74 1B A1 ?? ?? ?? ?? 8B" },
+		{ typeof(int ), "Coins"      , 2, "8B 0D ?? ?? ?? ?? C1 E8 0C 3B C8" },
+		{ typeof(int ), "Wampys"     , 6, "6A 20 C1 E8 0C A3 ?? ?? ?? ??" }
 	};
 
 	// Create memory watchers
@@ -54,7 +54,7 @@ init
 		}
 
 		var varAddr = memory.ReadPointer(addr);
-		print(string.Format("Variable \"{0}\" is at 0x{1:08X}", name, varAddr));
+		print(string.Format("Variable \"{0}\" is at 0x{1:X08}", name, (int) varAddr));
 		var watcherType = typeof(MemoryWatcher<>).MakeGenericType(varType);
 		var watcher = Activator.CreateInstance(watcherType, varAddr);
 		vars.memoryWatcherList.Add(watcher);
@@ -84,7 +84,7 @@ init
 	vars.secretArray = new byte[] {2,1,2,2,1,1,0,1,1,1,1,1,2,2,2,4,1,3,3,7,0,5,0,3,0,2,1,1,3,1};
 	vars.coinsArray = new byte[] {55,55,55,55,35,70,40,45,55,25,40,65,95,70,90,75,70,100,100,100,35,100,40,100,50,100,80,35,90,70};
 	vars.hasWampy = false;
-	vars.asCase = 0;
+	vars.splitStatus = 0;
 
 	vars.initialized = true;
 }
@@ -94,39 +94,42 @@ update
 	if (!vars.initialized) return false;
 	vars.memoryWatcherList.UpdateAll(game);
 
-	if(vars.Wampys.Current == vars.Wampys.Old+1)
+	// The Wampy counter going up indicates obtaining the level current level's Wampy
+	if (vars.Wampys.Current == vars.Wampys.Old+1)
 	{
 		vars.hasWampy = true;
 	}
-	if(vars.State.Old != 0 && vars.State.Current == 0)
+	// The Wampy should be flagged as obtained as soon as the player exits a level
+	if (vars.State.Old != 0 && vars.State.Current == 0)
 	{
 		vars.hasWampy = false;
+	}
+	
+	// Updating current level index upon gaining Kuzco's control
+	if (vars.LevelIntro.Old && !vars.LevelIntro.Current)
+	{
+		vars.index = vars.indexArray[vars.World_ID.Current-1, vars.Chapter_ID.Current-1];
 	}
 }
 
 start
 {
-	if(settings["isIL"])
+	// Starts the timer upon gaining Kuzco's control (Village 1 OR any level on ILs)
+	if (vars.LevelIntro.Old && !vars.LevelIntro.Current)
 	{
-		if(vars.Ingame.Old == 1 && vars.Ingame.Current == 0)
+		vars.hasWampy = false;
+		if (settings["isIL"])
 		{
-			vars.index = vars.indexArray[vars.World_ID.Current-1, vars.Chapter_ID.Current-1];
-			vars.asCase = 0;
-			if(vars.World_ID.Current == 8 && vars.Chapter_ID.Current == 5)
+			vars.splitStatus = 0;
+			if (vars.World_ID.Current == 8 && vars.Chapter_ID.Current == 5)
 			{
-				vars.asCase = 2;
+				vars.splitStatus = 2;
 			}
-			vars.hasWampy = false;
 			return true;
 		}
-	}
-	else
-	{
-		if(vars.Ingame.Old == 1 && vars.Ingame.Current == 0 && vars.World_ID.Current == 1 && vars.Chapter_ID.Current == 1)
+		else if (vars.World_ID.Current == 1 && vars.Chapter_ID.Current == 1)
 		{
-			vars.index = 0;
-			vars.asCase = 0;
-			vars.hasWampy = false;
+			vars.splitStatus = 0;
 			return true;
 		}
 	}
@@ -134,42 +137,53 @@ start
 
 split
 {
-	if(vars.asCase == 0)
+	switch ((int) vars.splitStatus)
 	{
-		if((vars.World_ID.Old == vars.levelArray[vars.index, 0] && vars.Chapter_ID.Old == vars.levelArray[vars.index, 1] && vars.World_ID.Current == vars.levelArray[vars.index+1, 0] && vars.Chapter_ID.Current == vars.levelArray[vars.index+1, 1]) || (vars.ChSw.Old == 0 && vars.ChSw.Current == 1))
-		{
-			if(vars.State.Current != 174 && (!settings["isHundo"] || vars.Secrets.Current == vars.secretArray[vars.index] && vars.hasWampy && vars.Coins.Current == vars.coinsArray[vars.index]))
+		// Initial check that occurs when the player finishes a level, which means:
+		// - Moving a chapter forward OR initiating a world change due to finishing the previous one
+		//   - Finishing a world only changes the chapter progress once back on the map, which conflicts with the next check and the desired split timing
+		// - Not being on the chapter select screen (State != 174)
+		// Also checks 100% completion if the setting is enabled
+		case 0:
+			if ((vars.World_ID.Old == vars.levelArray[vars.index, 0] && vars.Chapter_ID.Old == vars.levelArray[vars.index, 1] && vars.World_ID.Current == vars.levelArray[vars.index+1, 0] && vars.Chapter_ID.Current == vars.levelArray[vars.index+1, 1]) || (vars.WorldSwitch.Old == 0 && vars.WorldSwitch.Current == 1))
 			{
-				vars.hasWampy = false;
-				vars.index += 1;
-				vars.asCase = 1;
+				if (vars.State.Current != 174 && (!settings["isHundo"] || vars.Secrets.Current == vars.secretArray[vars.index] && vars.hasWampy && vars.Coins.Current == vars.coinsArray[vars.index]))
+				{
+					vars.hasWampy = false;
+					vars.index += 1;
+					vars.splitStatus = 1;
+				}
 			}
-		}
-	}
-	else if(vars.asCase == 1)
-	{
-		if((settings["isIL"] && vars.ILCheck.Old != vars.ILCheck.Current) || vars.State.Old != vars.State.Current)
-		{
-			vars.asCase = 0;
-			if(vars.levelArray[vars.index+1, 1] == 6)
+			break;
+		// Once the initial condition is met, we wait for the exact splitting frame
+		// Important due to how the timing changes between ILs and full runs
+		case 1:
+			if ((settings["isIL"] && vars.ILCheck.Old != vars.ILCheck.Current) || vars.State.Old != vars.State.Current)
 			{
-				vars.asCase = 2;
+				vars.splitStatus = 0;
+				if (vars.levelArray[vars.index+1, 1] == 6)
+				{
+					vars.splitStatus = 2;
+				}
+				return true;
 			}
-			return true;
-		}
-	}
-	else
-	{
-		if(!vars.VialFade.Old && vars.VialFade.Current && vars.ViewZone.Current == 0x02000000)
-		{
-			return true;
-		}
+			break;
+		// This case is only used on Lab 5, as the final split occurs on the first frame of the final vial fade in
+		case 2:
+			if (!vars.VialFade.Old && vars.VialFade.Current && vars.ViewZone.Current == 0x02000000)
+			{
+				return true;
+			}
+			break;
+		default:
+			break;
 	}
 }
 
 reset
 {
-	if(((vars.World_ID.Current == 1 && vars.Chapter_ID.Current == 1) || settings["isIL"]) && vars.Ingame.Old == 0 && vars.Ingame.Current == 1)
+	// Resets when the level intro starts (Village 1 OR any level on ILs)
+	if (((vars.World_ID.Current == 1 && vars.Chapter_ID.Current == 1) || settings["isIL"]) && !vars.LevelIntro.Old && vars.LevelIntro.Current)
 	{
 		return true;
 	}
