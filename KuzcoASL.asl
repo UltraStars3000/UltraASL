@@ -5,7 +5,7 @@ state("groove") {}
 
 startup
 {
-	settings.Add("info", true, "The Emperor's New Groove autospliiter v2.0.0 by UltraStars3000 & hdc0");
+	settings.Add("info", true, "The Emperor's New Groove autospliiter v2.0.1 by UltraStars3000 & hdc0");
 	settings.SetToolTip("info", "If you like to report bugs or to contribute on this autosplitter, feel free to contact me on Discord: UltraStars3000#8412");
 	
 	settings.Add("isHundo", false, "100%");
@@ -109,6 +109,11 @@ update
 	if (vars.LevelIntro.Old && !vars.LevelIntro.Current)
 	{
 		vars.index = vars.indexArray[vars.World_ID.Current-1, vars.Chapter_ID.Current-1];
+		vars.splitStatus = 0;
+		if (vars.World_ID.Current == 8 && vars.Chapter_ID.Current == 5)
+		{
+			vars.splitStatus = 2;
+		}
 	}
 }
 
